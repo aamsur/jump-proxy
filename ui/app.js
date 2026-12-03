@@ -435,7 +435,6 @@ function renderDetail() {
   renderHead();
   renderCmd();
   renderTable();
-  quickAdd.querySelector("[name=kind]").dispatchEvent(new Event("change"));
 }
 
 function renderHead() {
@@ -677,96 +676,155 @@ function targetDatalist() {
   dl.replaceChildren(...knownTargets().map((h) => el("option", { value: h })));
 }
 
+/** Help texts shared by the quick-add row and the forward dialog. */
+const FIELD_HELP = {
+  local: {
+    listen: 'Port on this computer, or a full spec such as "8888:172.1.1.2:8080"',
+    target: "Host as seen from the SSH server (empty = localhost, the server itself)",
+  },
+  remote: {
+    listen: 'Port to open on the SSH server, or a full spec such as "9000:localhost:3000"',
+    target: "Host as seen from this computer (empty = localhost)",
+  },
+  dynamic: {
+    listen: "SOCKS5 port on this computer",
+    target: "",
+  },
+};
+const TARGET_PORT_HELP = "Target port (empty = same as the listen port)";
+
+/** -L / -R / -D picker, the same control in the quick-add row and the dialog. */
+function kindPicker(value, onChange) {
+  const name = `kind-${uid()}`;
+  const box = el(
+    "div",
+    { class: "kinds", role: "radiogroup" },
+    Object.entries(KIND).map(([k, d]) =>
+      el("label", { title: d.title }, el("input", { type: "radio", name, value: k, checked: value === k, onchange: () => onChange?.(k) }), `-${d.flag} ${d.name}`),
+    ),
+  );
+  box.get = () => box.querySelector("input:checked").value;
+  return box;
+}
+
+/**
+ * The one set of rules for turning typed values into a forward, used by both
+ * the quick-add row and the forward dialog:
+ * - the listen port field also takes a full spec: "8888:host:8080",
+ *   "addr:8888:host:8080" (for -D: "1080" or "addr:1080");
+ * - an empty target host means localhost;
+ * - an empty target port means the same port as the listen port.
+ * Returns { fwd, warn? } or { error, field }.
+ */
+function forwardFromInput(base, input, p) {
+  const kind = input.kind;
+  const spec = parseSpec(input.listenPort, kind);
+  if (!spec || !spec.listenPort) {
+    return {
+      error: kind === "dynamic" ? "Enter a port between 1 and 65535, e.g. 1080." : "Enter a port between 1 and 65535, or a spec such as 8888:172.1.1.2:8080.",
+      field: "listenPort",
+    };
+  }
+  const f = {
+    ...base,
+    kind,
+    listenAddress: (spec.listenAddress ?? input.listenAddress ?? "").trim(),
+    listenPort: spec.listenPort,
+    targetHost: "",
+    targetPort: 0,
+    note: (input.note ?? "").trim(),
+    enabled: input.enabled ?? true,
+  };
+  if (kind !== "dynamic") {
+    if (spec.targetHost !== undefined) {
+      // The spec named the target; it wins over the separate fields.
+      f.targetHost = spec.targetHost.trim() || "localhost";
+      f.targetPort = spec.targetPort;
+      if (!f.targetPort) return { error: "The target port in the spec must be between 1 and 65535.", field: "listenPort" };
+    } else {
+      f.targetHost = (input.targetHost ?? "").trim() || "localhost";
+      const tp = String(input.targetPort ?? "").trim();
+      f.targetPort = tp ? validPort(tp) : f.listenPort;
+      if (!f.targetPort) return { error: "The target port must be between 1 and 65535 (empty = same as the listen port).", field: "targetPort" };
+    }
+  }
+  const clash = listenClash(p, f);
+  if (clash.error) return { error: clash.error, field: "listenPort" };
+  return { fwd: f, warn: clash.warn };
+}
+
 function buildQuickAdd() {
-  const f = el(
+  const v = {};
+  const input = (name, attrs) => (v[name] = el("input", { name, spellcheck: "false", autocomplete: "off", ...attrs }));
+  const msg = el("div", { class: "qa-msg" });
+  const apply = (k) => {
+    form.classList.toggle("dynamic", k === "dynamic");
+    v.listenPort.title = FIELD_HELP[k].listen;
+    v.targetHost.title = FIELD_HELP[k].target;
+  };
+  const kinds = kindPicker("local", apply);
+  const form = el(
     "form",
     { class: "quickadd", autocomplete: "off" },
     el("span", { class: "lbl" }, "Add:"),
-    el(
-      "select",
-      { name: "kind", title: "Forward type" },
-      el("option", { value: "local" }, "-L Local"),
-      el("option", { value: "remote" }, "-R Remote"),
-      el("option", { value: "dynamic" }, "-D SOCKS"),
-    ),
-    el("input", { name: "listenPort", placeholder: "port", spellcheck: "false", title: 'Listen port, or a full spec such as "3306:db.internal:3306"' }),
+    kinds,
+    input("listenPort", { placeholder: "port", inputmode: "numeric" }),
     el("span", { class: "lbl target" }, "→"),
-    el("input", { class: "target", name: "targetHost", placeholder: "localhost", list: "target-hosts", spellcheck: "false", title: "Target host" }),
+    input("targetHost", { class: "target", placeholder: "localhost", list: "target-hosts" }),
     el("span", { class: "lbl target" }, ":"),
-    el("input", { class: "target", name: "targetPort", placeholder: "same", spellcheck: "false", title: "Target port (empty = same as listen port)" }),
-    el("input", { name: "note", placeholder: "note (optional)", spellcheck: "false" }),
+    input("targetPort", { class: "target", placeholder: "same", inputmode: "numeric", title: TARGET_PORT_HELP }),
+    input("note", { placeholder: "note (optional)" }),
     el("button", { type: "submit", class: "primary" }, "Add"),
+    msg,
   );
-  const kind = f.querySelector("[name=kind]");
-  kind.addEventListener("change", () => {
-    f.classList.toggle("dynamic", kind.value === "dynamic");
-    f.querySelector("[name=targetHost]").title = kind.value === "remote" ? "Target host, as seen from this computer" : "Target host, as seen from the SSH server";
-    f.querySelector("[name=listenPort]").title = kind.value === "remote" ? "Port to open on the SSH server" : 'Port to open on this computer, or a full spec such as "3306:db.internal:3306"';
+  apply("local");
+  form.addEventListener("input", () => {
+    msg.textContent = "";
+    for (const x of Object.values(v)) x.classList.remove("invalid");
   });
-  f.addEventListener("submit", (e) => {
+  form.addEventListener("submit", (e) => {
     e.preventDefault();
     const p = selectedProfile();
     if (!p) return;
-    const v = (n) => f.querySelector(`[name=${n}]`);
-    for (const n of ["listenPort", "targetPort"]) v(n).classList.remove("invalid");
-    const spec = parseSpec(v("listenPort").value, kind.value);
-    if (!spec || !spec.listenPort) {
-      v("listenPort").classList.add("invalid");
-      v("listenPort").focus();
+    const res = forwardFromInput(
+      newForward(),
+      { kind: kinds.get(), listenPort: v.listenPort.value, targetHost: v.targetHost.value, targetPort: v.targetPort.value, note: v.note.value },
+      p,
+    );
+    if (res.error) {
+      msg.textContent = res.error;
+      v[res.field].classList.add("invalid");
+      v[res.field].focus();
       return;
     }
-    const fw = newForward({ kind: kind.value, note: v("note").value.trim(), ...spec });
-    if (fw.kind !== "dynamic" && spec.targetHost === undefined) {
-      fw.targetHost = v("targetHost").value.trim() || "localhost";
-      const tp = v("targetPort").value.trim();
-      fw.targetPort = tp ? validPort(tp) : fw.listenPort;
-      if (!fw.targetPort) {
-        v("targetPort").classList.add("invalid");
-        v("targetPort").focus();
-        return;
-      }
-    }
-    if (fw.kind !== "dynamic" && !fw.targetPort) {
-      v("listenPort").classList.add("invalid");
-      return;
-    }
-    const clash = listenClash(p, fw);
-    if (clash.error) {
-      alertDlg("Port already used", clash.error);
-      return;
-    }
-    if (clash.warn) log("status", clash.warn, p.name);
-    p.forwards.push(fw);
-    S.selectedFwd = fw.id;
-    for (const n of ["listenPort", "targetHost", "targetPort", "note"]) v(n).value = "";
+    if (res.warn) log("status", res.warn, p.name);
+    p.forwards.push(res.fwd);
+    S.selectedFwd = res.fwd.id;
+    for (const n of ["listenPort", "targetHost", "targetPort", "note"]) v[n].value = "";
     targetDatalist();
     changed(p);
-    v("listenPort").focus();
+    v.listenPort.focus();
   });
-  return f;
+  return form;
 }
 
 async function editForward(p, f, { isNew = !f } = {}) {
   const draft = structuredClone(f || newForward());
   targetDatalist();
-  const input = (name, attrs = {}) => el("input", { name, spellcheck: "false", ...attrs });
-  const kinds = el(
-    "div",
-    { class: "kinds" },
-    Object.entries(KIND).map(([k, d]) => el("label", { title: d.title }, el("input", { type: "radio", name: "kind", value: k, checked: draft.kind === k }), `-${d.flag} ${d.name}`)),
-  );
-  const listenAddress = input("listenAddress", { value: draft.listenAddress, placeholder: "localhost" });
-  const listenPort = input("listenPort", { class: "port", value: draft.listenPort || "", placeholder: "port", inputmode: "numeric" });
-  const targetHost = input("targetHost", { value: draft.targetHost, placeholder: "localhost", list: "target-hosts" });
-  const targetPort = input("targetPort", { class: "port", value: draft.targetPort || "", placeholder: "port", inputmode: "numeric" });
-  const note = input("note", { value: draft.note, placeholder: "e.g. staging MySQL" });
-  const enabled = el("input", { type: "checkbox", checked: draft.enabled });
+  const fields = {};
+  const input = (name, attrs = {}) => (fields[name] = el("input", { name, spellcheck: "false", autocomplete: "off", ...attrs }));
   const explain = el("div", { class: "explain" });
   const listenLbl = el("label", {});
   const targetLbl = el("label", { class: "target-row" });
-  const targetRow = el("div", { class: "row target-row" }, targetHost, ":", targetPort);
   const listenHint = el("div", { class: "hint" });
   const msg = el("div", { class: "hint", style: "color: var(--log-error)" });
+  const kinds = kindPicker(draft.kind, () => refresh());
+  input("listenAddress", { value: draft.listenAddress, placeholder: "localhost" });
+  input("listenPort", { class: "port", value: draft.listenPort || "", placeholder: "port", inputmode: "numeric" });
+  input("targetHost", { value: draft.targetHost, placeholder: "localhost", list: "target-hosts" });
+  input("targetPort", { class: "port", value: draft.targetPort || "", placeholder: "same", inputmode: "numeric", title: TARGET_PORT_HELP });
+  input("note", { value: draft.note, placeholder: "e.g. staging MySQL" });
+  const enabled = el("input", { type: "checkbox", checked: draft.enabled });
 
   const form = el(
     "form",
@@ -775,39 +833,53 @@ async function editForward(p, f, { isNew = !f } = {}) {
     kinds,
     explain,
     listenLbl,
-    el("div", { class: "row" }, listenAddress, ":", listenPort),
+    el("div", { class: "row" }, fields.listenAddress, ":", fields.listenPort),
     listenHint,
     targetLbl,
-    targetRow,
+    el("div", { class: "row target-row" }, fields.targetHost, ":", fields.targetPort),
     el("label", {}, "Note:"),
-    note,
+    fields.note,
     el("label", { class: "check" }, enabled, "Enabled"),
     msg,
   );
 
+  // A spec typed into the port field ("8888:172.1.1.2:8080") is split into
+  // the fields when leaving it, so what gets saved is visible first.
+  fields.listenPort.addEventListener("change", () => {
+    const spec = parseSpec(fields.listenPort.value, kinds.get());
+    if (!spec?.listenPort || !fields.listenPort.value.includes(":")) return;
+    if (spec.listenAddress !== undefined) fields.listenAddress.value = spec.listenAddress;
+    fields.listenPort.value = spec.listenPort;
+    if (spec.targetHost !== undefined) fields.targetHost.value = spec.targetHost;
+    if (spec.targetPort) fields.targetPort.value = spec.targetPort;
+    refresh();
+  });
+
   const server = p.host || "the SSH server";
   const refresh = () => {
-    const kind = form.querySelector("input[name=kind]:checked").value;
-    const lp = listenPort.value || "PORT";
-    const th = targetHost.value || "localhost";
-    const tp = targetPort.value || "PORT";
+    const kind = kinds.get();
+    const lp = validPort(fields.listenPort.value) || "PORT";
+    const th = fields.targetHost.value.trim() || "localhost";
+    const tp = fields.targetPort.value.trim() || lp;
+    const la = fields.listenAddress.value.trim() || "localhost";
+    fields.listenPort.title = FIELD_HELP[kind].listen;
+    fields.targetHost.title = FIELD_HELP[kind].target;
     for (const x of form.querySelectorAll(".target-row")) x.style.display = kind === "dynamic" ? "none" : "";
+    explain.replaceChildren();
     if (kind === "local") {
       listenLbl.textContent = "On this computer:";
       targetLbl.textContent = "Target (from server):";
-      explain.innerHTML = "";
       explain.append(
-        el("b", {}, `localhost:${lp}`),
+        el("b", {}, `${la}:${lp}`),
         " on this computer is carried through ",
         el("b", {}, server),
         " to ",
         el("b", {}, `${th}:${tp}`),
-        ". The target is resolved by the SSH server: use localhost for a service on the server itself, or any host the server can reach.",
+        ". The target is resolved by the SSH server: localhost is the server itself, or use any host the server can reach.",
       );
     } else if (kind === "remote") {
       listenLbl.textContent = "On the SSH server:";
       targetLbl.textContent = "Target (from here):";
-      explain.innerHTML = "";
       explain.append(
         "Port ",
         el("b", {}, lp),
@@ -819,56 +891,43 @@ async function editForward(p, f, { isNew = !f } = {}) {
       );
     } else {
       listenLbl.textContent = "SOCKS port here:";
-      explain.innerHTML = "";
-      explain.append(
-        "A SOCKS5 proxy on ",
-        el("b", {}, `localhost:${lp}`),
-        ". Programs configured to use it reach any host ",
-        el("b", {}, server),
-        " can reach.",
-      );
+      explain.append("A SOCKS5 proxy on ", el("b", {}, `${la}:${lp}`), ". Programs configured to use it reach any host ", el("b", {}, server), " can reach.");
     }
-    const n = validPort(listenPort.value);
-    listenHint.textContent = kind !== "remote" && n && n < 1024 ? "Ports below 1024 need root privileges on most systems." : "Leave the address empty for localhost only; 0.0.0.0 opens it to the network.";
+    const n = validPort(fields.listenPort.value);
+    listenHint.textContent =
+      kind !== "remote" && n && n < 1024
+        ? "Ports below 1024 need root privileges on most systems."
+        : "Address empty = localhost only; 0.0.0.0 opens the port to the network. The port field also takes a full spec.";
   };
-  form.addEventListener("input", refresh);
-  form.addEventListener("change", refresh);
+  form.addEventListener("input", () => {
+    msg.textContent = "";
+    for (const x of Object.values(fields)) x.classList.remove("invalid");
+    refresh();
+  });
   refresh();
 
   const ok = () => {
-    msg.textContent = "";
-    for (const x of [listenPort, targetPort, targetHost]) x.classList.remove("invalid");
-    const kind = form.querySelector("input[name=kind]:checked").value;
-    const out = {
-      ...draft,
-      kind,
-      listenAddress: listenAddress.value.trim(),
-      listenPort: validPort(listenPort.value),
-      targetHost: kind === "dynamic" ? "" : targetHost.value.trim() || "localhost",
-      targetPort: kind === "dynamic" ? 0 : validPort(targetPort.value),
-      note: note.value.trim(),
-      enabled: enabled.checked,
-    };
-    if (!out.listenPort) {
-      listenPort.classList.add("invalid");
-      listenPort.focus();
-      msg.textContent = "Enter a port between 1 and 65535.";
+    const res = forwardFromInput(
+      draft,
+      {
+        kind: kinds.get(),
+        listenAddress: fields.listenAddress.value,
+        listenPort: fields.listenPort.value,
+        targetHost: fields.targetHost.value,
+        targetPort: fields.targetPort.value,
+        note: fields.note.value,
+        enabled: enabled.checked,
+      },
+      p,
+    );
+    if (res.error) {
+      msg.textContent = res.error;
+      fields[res.field].classList.add("invalid");
+      fields[res.field].focus();
       return KEEP;
     }
-    if (kind !== "dynamic" && !out.targetPort) {
-      targetPort.classList.add("invalid");
-      targetPort.focus();
-      msg.textContent = "Enter the target port.";
-      return KEEP;
-    }
-    const clash = listenClash(p, out);
-    if (clash.error) {
-      listenPort.classList.add("invalid");
-      msg.textContent = clash.error;
-      return KEEP;
-    }
-    if (clash.warn) log("status", clash.warn, p.name);
-    return out;
+    if (res.warn) log("status", res.warn, p.name);
+    return res.fwd;
   };
 
   const res = await dialog(isNew ? `Add forward to ${p.name || p.host}` : "Edit forward", form, [
@@ -1625,6 +1684,6 @@ async function init() {
   $("#profile-list").focus();
 }
 
-window.sshfwd = { S, invoke, connect, disconnect, editProfile, editForward, importCommand };
+window.sshfwd = { S, invoke, connect, disconnect, editProfile, editForward, importCommand, select, newProfile, changed };
 
 init().catch((e) => log("error", `Startup failed: ${errText(e)}`));
