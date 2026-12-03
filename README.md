@@ -67,6 +67,29 @@ partition, e.g. `target-dir = "/var/tmp/ssh-forwarder-target"`.
 Debug builds accept `SSH_FORWARDER_SELFTEST=<file.js>`, which runs a UI test
 script inside the real window; it reports through the `selftest_report` command.
 
+## Release (.deb)
+
+`.github/workflows/release.yml` builds a Debian package on Ubuntu 22.04 (so it
+installs on 22.04 and newer):
+
+- **Publishing a GitHub Release** (tag `v1.2.3`) builds the `.deb` with version
+  `1.2.3`, embeds that version in Help > About, and attaches the package to the
+  release.
+- **Run workflow** (manual) builds it with the `Cargo.toml` version and keeps it
+  as a workflow artifact only.
+
+The same steps locally (needs `cargo install cargo-deb cargo-about`):
+
+```sh
+cargo build --release --locked --features custom-protocol
+cargo about generate -c packaging/about.toml packaging/about.hbs -o target/release/THIRD-PARTY-LICENSES.html
+cargo deb --no-build
+sudo apt install ./target/debian/ssh-forwarder_*.deb
+```
+
+With the local `.cargo/config.toml`, `target/` is the configured target dir
+(e.g. `/var/tmp/ssh-forwarder-target`).
+
 ## Layout
 
 ```
@@ -76,5 +99,7 @@ src/sshcmd.rs     profile -> ssh arguments, ssh command line -> profile
 src/askpass.rs    SSH_ASKPASS helper and its Unix-socket server
 src/sshconfig.rs  Host aliases from ~/.ssh/config (with Include)
 src/tray.rs       Tray icon and menu
+packaging/        .desktop entry, cargo-about license notice config
+.github/          release workflow (.deb)
 ui/               index.html, style.css, app.js
 ```

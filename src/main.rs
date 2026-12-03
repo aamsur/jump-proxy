@@ -150,6 +150,14 @@ fn askpass_answer(_id: u64, _answer: Option<String>) {}
 // App
 // ---------------------------------------------------------------------------
 
+/// Version shown in Help > About. Release builds get the git tag through
+/// `SSH_FORWARDER_VERSION` (set by .github/workflows/release.yml); local
+/// builds fall back to the version in Cargo.toml.
+const APP_VERSION: &str = match option_env!("SSH_FORWARDER_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AppInfo {
@@ -168,7 +176,7 @@ async fn app_info(app: AppHandle) -> CmdResult<AppInfo> {
     };
     Ok(AppInfo {
         name: app.package_info().name.clone(),
-        version: app.package_info().version.to_string(),
+        version: APP_VERSION.to_string(),
         ssh_version,
         config_path: profiles_path(&app)?.to_string_lossy().into_owned(),
     })
