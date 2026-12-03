@@ -389,7 +389,7 @@ function select(id, { fwd = null } = {}) {
   if (S.selected !== id) {
     S.selected = id;
     S.selectedFwd = fwd;
-    store("sshfwd.selected", id);
+    store("jumpproxy.selected", id);
     renderList();
     renderDetail();
     pollPorts();
@@ -1009,7 +1009,7 @@ async function editProfile(p, { isNew = false } = {}) {
     extra,
     el("h3", {}, "Behaviour"),
     el("label", { class: "check" }, autoReconnect, "Reconnect automatically when the connection drops"),
-    el("label", { class: "check" }, autoStart, "Connect when SSH Forwarder starts"),
+    el("label", { class: "check" }, autoStart, "Connect when JumpProxy starts"),
     el("h3", {}, "Command"),
     el("div", { class: "wide" }, preview),
     msg,
@@ -1397,7 +1397,7 @@ function applyView() {
 }
 
 function saveLayout() {
-  store("sshfwd.layout", {
+  store("jumpproxy.layout", {
     logH: document.documentElement.style.getPropertyValue("--log-h"),
     leftW: $("#main").style.getPropertyValue("--left-w"),
     view: VIEW,
@@ -1406,7 +1406,7 @@ function saveLayout() {
 }
 
 function loadLayout() {
-  const l = store("sshfwd.layout");
+  const l = store("jumpproxy.layout");
   if (!l) return;
   if (l.logH) document.documentElement.style.setProperty("--log-h", l.logH);
   if (l.leftW) $("#main").style.setProperty("--left-w", l.leftW);
@@ -1426,16 +1426,16 @@ function setTheme(t) {
 
 async function quit() {
   const n = S.profiles.filter((p) => isRunning(p.id)).length;
-  if (n && !(await confirmDlg("Quit SSH Forwarder", `${n} tunnel${n === 1 ? " is" : "s are"} still running. Quit and close ${n === 1 ? "it" : "them"}?`, "Quit"))) return;
+  if (n && !(await confirmDlg("Quit JumpProxy", `${n} tunnel${n === 1 ? " is" : "s are"} still running. Quit and close ${n === 1 ? "it" : "them"}?`, "Quit"))) return;
   await invoke("quit");
 }
 
 async function showAbout() {
   const info = await invoke("app_info").catch(() => ({ version: "?", sshVersion: "", configPath: "" }));
   return dialog(
-    "About SSH Forwarder",
+    "About JumpProxy",
     [
-      el("p", { class: "about-version" }, `SSH Forwarder ${info.version}`),
+      el("p", { class: "about-version" }, `JumpProxy ${info.version}`),
       el("p", {}, "Manage SSH port forwards (-L, -R, -D) per server, and run them with your own OpenSSH client, ~/.ssh/config, keys and ssh-agent."),
       el("p", {}, `OpenSSH: ${info.sshVersion || "not found"}`),
       el("p", {}, `Profiles are stored in:\n${info.configPath}`),
@@ -1500,7 +1500,7 @@ const MENUS = {
       { label: "Dark theme", checked: theme === "dark", action: () => setTheme("dark") },
     ];
   },
-  help: () => [{ label: "About SSH Forwarder", action: showAbout }],
+  help: () => [{ label: "About JumpProxy", action: showAbout }],
 };
 
 function moveSelection(delta) {
@@ -1659,7 +1659,7 @@ async function init() {
   S.hosts = await invoke("ssh_hosts").catch(() => []);
   targetDatalist();
 
-  const last = store("sshfwd.selected");
+  const last = store("jumpproxy.selected");
   S.selected = profileById(last) ? last : S.profiles[0]?.id || null;
   renderList();
   renderDetail();
@@ -1669,7 +1669,7 @@ async function init() {
 
   invoke("app_info").then((i) => {
     $("#ssh-version").textContent = i.sshVersion;
-    log("status", `SSH Forwarder ${i.version} · ${i.sshVersion}`);
+    log("status", `JumpProxy ${i.version} · ${i.sshVersion}`);
   });
 
   // Live bits: "connected for …" and which local ports listen.
@@ -1684,6 +1684,6 @@ async function init() {
   $("#profile-list").focus();
 }
 
-window.sshfwd = { S, invoke, connect, disconnect, editProfile, editForward, importCommand, select, newProfile, changed };
+window.jumpproxy = { S, invoke, connect, disconnect, editProfile, editForward, importCommand, select, newProfile, changed };
 
 init().catch((e) => log("error", `Startup failed: ${errText(e)}`));

@@ -41,8 +41,8 @@ jobs:
           # the published release, even when Cargo.toml was not bumped.
           # Manual runs keep the Cargo.toml version.
           if [ "${{ github.event_name }}" = "release" ]; then
-            export SSH_FORWARDER_VERSION="${GITHUB_REF_NAME#v}"
-            echo "Embedding version $SSH_FORWARDER_VERSION"
+            export JUMP_PROXY_VERSION="${GITHUB_REF_NAME#v}"
+            echo "Embedding version $JUMP_PROXY_VERSION"
           fi
           cargo build --release --locked --features custom-protocol
 
@@ -51,7 +51,7 @@ jobs:
 
       - name: Build .deb
         run: |
-          VERSION="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="ssh-forwarder") | .version')"
+          VERSION="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="jump-proxy") | .version')"
           if [ "${{ github.event_name }}" = "release" ]; then
             VERSION="${GITHUB_REF_NAME#v}"
           fi
@@ -62,7 +62,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ssh-forwarder-deb
+          name: jump-proxy-deb
           path: target/debian/*.deb
 
       - name: Attach to release

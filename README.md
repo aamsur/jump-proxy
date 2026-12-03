@@ -1,4 +1,4 @@
-# SSH Forwarder
+# JumpProxy
 
 Desktop GUI for SSH port forwarding. Instead of long command lines like
 
@@ -46,7 +46,9 @@ killed when the app exits (Linux: `PR_SET_PDEATHSIG`). When ssh needs an
 answer it starts the app binary again as its askpass helper, which asks the
 running app over a private Unix socket in `$XDG_RUNTIME_DIR`.
 
-Profiles are stored in `~/.config/app.ssh-forwarder.client/profiles.json`.
+Profiles are stored in `~/.config/app.jump-proxy.client/profiles.json`.
+On first start, profiles saved under the app's earlier name
+(`~/.config/app.ssh-forwarder.client/`) are copied over; the old file is kept.
 
 ## Build and run
 
@@ -62,9 +64,9 @@ cargo test                                # command-line parser/builder tests
 ```
 
 `.cargo/config.toml` (not committed) can move the target dir off a full
-partition, e.g. `target-dir = "/var/tmp/ssh-forwarder-target"`.
+partition, e.g. `target-dir = "/var/tmp/jump-proxy-target"`.
 
-Debug builds accept `SSH_FORWARDER_SELFTEST=<file.js>`, which runs a UI test
+Debug builds accept `JUMP_PROXY_SELFTEST=<file.js>`, which runs a UI test
 script inside the real window; it reports through the `selftest_report` command.
 
 ## Release (.deb)
@@ -84,11 +86,11 @@ The same steps locally (needs `cargo install cargo-deb cargo-about`):
 cargo build --release --locked --features custom-protocol
 cargo about generate -c packaging/about.toml packaging/about.hbs -o target/release/THIRD-PARTY-LICENSES.html
 cargo deb --no-build
-sudo apt install ./target/debian/ssh-forwarder_*.deb
+sudo apt install ./target/debian/jump-proxy_*.deb
 ```
 
 With the local `.cargo/config.toml`, `target/` is the configured target dir
-(e.g. `/var/tmp/ssh-forwarder-target`).
+(e.g. `/var/tmp/jump-proxy-target`).
 
 ## Layout
 

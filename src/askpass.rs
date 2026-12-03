@@ -5,8 +5,8 @@
 //! argument; [`client_main`] forwards the prompt over a Unix socket to the
 //! running app ([`serve`]), which shows a dialog and sends the answer back.
 
-pub const SOCK_ENV: &str = "SSH_FORWARDER_ASKPASS_SOCK";
-pub const PROFILE_ENV: &str = "SSH_FORWARDER_PROFILE";
+pub const SOCK_ENV: &str = "JUMP_PROXY_ASKPASS_SOCK";
+pub const PROFILE_ENV: &str = "JUMP_PROXY_PROFILE";
 
 #[cfg(unix)]
 pub use imp::*;
@@ -64,7 +64,7 @@ mod imp {
             }
             Ok(None) => 1,
             Err(e) => {
-                eprintln!("ssh-forwarder askpass: {e}");
+                eprintln!("jump-proxy askpass: {e}");
                 1
             }
         }
@@ -108,7 +108,7 @@ mod imp {
 
     fn socket_path() -> PathBuf {
         let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-        dir.join(format!("ssh-forwarder-{}.sock", std::process::id()))
+        dir.join(format!("jump-proxy-{}.sock", std::process::id()))
     }
 
     /// Listen for askpass requests for the lifetime of the app.

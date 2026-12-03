@@ -54,7 +54,7 @@ pub fn request_quit(app: &AppHandle) {
 
 fn build_menu(app: &AppHandle, profiles: &[TrayProfile]) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::new(app)?;
-    menu.append(&MenuItem::with_id(app, "show", "Show SSH Forwarder", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "show", "Show JumpProxy", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     if profiles.is_empty() {
         menu.append(&MenuItem::with_id(app, "none", "No profiles yet", false, None::<&str>)?)?;
@@ -79,7 +79,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let menu = build_menu(app, &[])?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
-        .tooltip("SSH Forwarder")
+        .tooltip("JumpProxy")
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => show_main(app),
@@ -107,7 +107,7 @@ pub fn tray_update(app: AppHandle, profiles: Vec<TrayProfile>) -> Result<(), Str
     let menu = build_menu(&app, &profiles).map_err(|e| e.to_string())?;
     tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
     let n = profiles.iter().filter(|p| is_running(&p.state)).count();
-    let tip = if n == 0 { "SSH Forwarder".to_string() } else { format!("SSH Forwarder — {n} tunnel(s) running") };
+    let tip = if n == 0 { "JumpProxy".to_string() } else { format!("JumpProxy — {n} tunnel(s) running") };
     let _ = tray.set_tooltip(Some(tip));
     Ok(())
 }

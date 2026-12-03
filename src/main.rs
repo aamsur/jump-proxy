@@ -34,6 +34,31 @@ fn profiles_path(app: &AppHandle) -> CmdResult<PathBuf> {
     Ok(app.path().app_config_dir().map_err(err)?.join("profiles.json"))
 }
 
+/// Config folder of the app before it was renamed to JumpProxy.
+const LEGACY_CONFIG_DIR: &str = "app.ssh-forwarder.client";
+
+/// First start after the rename: bring the old profiles along (copied, so
+/// the old file stays as a backup).
+fn migrate_legacy_config(app: &AppHandle) {
+    let Ok(new_file) = profiles_path(app) else { return };
+    if new_file.exists() {
+        return;
+    }
+    let Some(old_file) = new_file.parent().and_then(|d| d.parent()).map(|p| p.join(LEGACY_CONFIG_DIR).join("profiles.json")) else {
+        return;
+    };
+    if !old_file.exists() {
+        return;
+    }
+    if let Some(dir) = new_file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    match std::fs::copy(&old_file, &new_file) {
+        Ok(_) => eprintln!("jump-proxy: imported profiles from {}", old_file.display()),
+        Err(e) => eprintln!("jump-proxy: cannot import {}: {e}", old_file.display()),
+    }
+}
+
 #[tauri::command]
 fn profiles_load(app: AppHandle) -> CmdResult<Vec<Profile>> {
     let path = profiles_path(&app)?;
@@ -151,9 +176,9 @@ fn askpass_answer(_id: u64, _answer: Option<String>) {}
 // ---------------------------------------------------------------------------
 
 /// Version shown in Help > About. Release builds get the git tag through
-/// `SSH_FORWARDER_VERSION` (set by .github/workflows/release.yml); local
+/// `JUMP_PROXY_VERSION` (set by .github/workflows/release.yml); local
 /// builds fall back to the version in Cargo.toml.
-const APP_VERSION: &str = match option_env!("SSH_FORWARDER_VERSION") {
+const APP_VERSION: &str = match option_env!("JUMP_PROXY_VERSION") {
     Some(v) => v,
     None => env!("CARGO_PKG_VERSION"),
 };
@@ -216,8 +241,9 @@ fn main() {
         .manage(Tunnels::default())
         .manage(tray::TrayState::default())
         .setup(|app| {
+            migrate_legacy_config(app.handle());
             if let Err(e) = tray::create(app.handle()) {
-                eprintln!("ssh-forwarder: no tray icon: {e}");
+                eprintln!("jump-proxy: no tray icon: {e}");
             }
             #[cfg(unix)]
             {
@@ -229,10 +255,10 @@ fn main() {
                     }
                 });
             }
-            // Development aid: SSH_FORWARDER_SELFTEST=<file.js> runs a UI test
+            // Development aid: JUMP_PROXY_SELFTEST=<file.js> runs a UI test
             // script inside the real webview (debug builds only).
             #[cfg(debug_assertions)]
-            if let Ok(script) = std::env::var("SSH_FORWARDER_SELFTEST") {
+            if let Ok(script) = std::env::var("JUMP_PROXY_SELFTEST") {
                 let js = std::fs::read_to_string(&script)?;
                 let win = app.get_webview_window("main").ok_or("no main window")?;
                 tauri::async_runtime::spawn(async move {
@@ -278,7 +304,7 @@ fn main() {
             quit,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building SSH Forwarder");
+        .expect("error while building JumpProxy");
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
