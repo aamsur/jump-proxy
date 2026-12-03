@@ -5,6 +5,7 @@ mod askpass;
 mod model;
 mod sshcmd;
 mod sshconfig;
+mod tray;
 mod tunnel;
 
 use std::path::PathBuf;
@@ -205,7 +206,11 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Tunnels::default())
+        .manage(tray::TrayState::default())
         .setup(|app| {
+            if let Err(e) = tray::create(app.handle()) {
+                eprintln!("ssh-forwarder: no tray icon: {e}");
+            }
             #[cfg(unix)]
             {
                 app.manage(askpass::Prompts::default());
@@ -230,11 +235,18 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window with tunnels up: let the UI ask first.
+            // Closing the window with tunnels up: keep them running in the
+            // tray, or (no tray) let the UI ask before quitting.
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.app_handle().state::<Tunnels>().running_count() > 0 {
+                let app = window.app_handle();
+                if app.state::<Tunnels>().running_count() > 0 {
                     api.prevent_close();
-                    let _ = window.emit("close-requested", ());
+                    if app.state::<tray::TrayState>().available() {
+                        let _ = window.hide();
+                        let _ = window.emit("hidden-to-tray", ());
+                    } else {
+                        let _ = window.emit("quit-requested", ());
+                    }
                 }
             }
         })
@@ -254,6 +266,7 @@ fn main() {
             askpass_answer,
             app_info,
             selftest_report,
+            tray::tray_update,
             quit,
         ])
         .build(tauri::generate_context!())

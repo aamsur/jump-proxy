@@ -27,6 +27,10 @@ FileDermaga (gojjira).
   (bad credentials, port in use) stop the tunnel instead.
 - Password, key passphrase and unknown-host-key questions come up as dialogs
   (via `SSH_ASKPASS`), so keys with passphrases and first connections work.
+- System tray: closing the window while tunnels run keeps them running in the
+  tray; the tray menu shows every profile as a checkbox to connect/disconnect,
+  plus Show, Disconnect all and Quit. Without a tray (no AppIndicator support)
+  closing asks before quitting instead.
 - Connect at startup, connect/disconnect all, copy the equivalent ssh command,
   message log, light/dark theme.
 
@@ -47,7 +51,9 @@ Profiles are stored in `~/.config/app.ssh-forwarder.client/profiles.json`.
 ## Build and run
 
 Requirements (Debian/Ubuntu): Rust, `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
-`librsvg2-dev`, `libssl-dev`, `build-essential`, and OpenSSH ≥ 8.4.
+`librsvg2-dev`, `libssl-dev`, `build-essential`, and OpenSSH ≥ 8.4. The tray
+icon loads `libayatana-appindicator3` (or `libappindicator3`) at runtime; on
+GNOME it needs the AppIndicator extension (enabled by default on Ubuntu).
 
 ```sh
 cargo run                                 # debug build
@@ -69,5 +75,6 @@ src/tunnel.rs     ssh process supervisor (states, reconnect, log)
 src/sshcmd.rs     profile -> ssh arguments, ssh command line -> profile
 src/askpass.rs    SSH_ASKPASS helper and its Unix-socket server
 src/sshconfig.rs  Host aliases from ~/.ssh/config (with Include)
+src/tray.rs       Tray icon and menu
 ui/               index.html, style.css, app.js
 ```

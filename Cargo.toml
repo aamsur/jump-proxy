@@ -14,7 +14,8 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# tray-icon: tunnels keep running in the system tray (libayatana-appindicator at runtime).
+tauri = { version = "2", features = ["tray-icon"] }
 # Native file chooser (identity file).
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }

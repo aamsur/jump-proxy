@@ -376,7 +376,14 @@ function renderList() {
   }
   const running = S.profiles.filter((p) => isRunning(p.id)).length;
   $("#profiles-status").textContent = `${S.profiles.length} profile${S.profiles.length === 1 ? "" : "s"}${running ? ` · ${running} running` : ""}`;
+  updateTray();
 }
+
+/** Mirror profiles and their tunnel states in the tray menu. */
+const updateTray = debounce(() => {
+  const profiles = S.profiles.map((p) => ({ id: p.id, name: p.name || p.host || "(unnamed)", state: stateOf(p.id) }));
+  invoke("tray_update", { profiles }).catch((e) => log("error", `Tray: ${errText(e)}`));
+}, 150);
 
 function select(id, { fwd = null } = {}) {
   if (S.selected !== id) {
@@ -1565,7 +1572,17 @@ async function init() {
   await listen("tunnel", (e) => onTunnel(e.payload));
   await listen("askpass", (e) => onAskpass(e.payload));
   await listen("askpass-cancel", (e) => closeDialog(`ask-${e.payload}`));
-  await listen("close-requested", () => quit());
+  await listen("quit-requested", () => quit());
+  await listen("tray-toggle", (e) => {
+    const p = profileById(e.payload);
+    if (p) toggleConnect(p);
+    else updateTray(); // stale menu: redraw it
+  });
+  let toldTray = false;
+  await listen("hidden-to-tray", () => {
+    if (!toldTray) log("status", "Window closed; tunnels keep running. Use the tray icon to show the window or quit.");
+    toldTray = true;
+  });
 
   try {
     S.profiles = await invoke("profiles_load");
