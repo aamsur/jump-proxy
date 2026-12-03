@@ -1,0 +1,73 @@
+# SSH Forwarder
+
+Desktop GUI for SSH port forwarding. Instead of long command lines like
+
+```sh
+ssh -N -L 3306:db.internal:3306 -L 6379:127.0.0.1:6379 -L 8080:10.0.0.7:80 -D 1080 -J bastion deploy@app1
+```
+
+you keep **profiles**: one SSH server with a list of forward rules that you can
+enable, disable, add and connect with a click.
+
+Built with Tauri 2 (Rust) and a vanilla HTML/CSS/JS UI in the style of
+FileDermaga (gojjira).
+
+## Features
+
+- Profiles per SSH server: host (or `~/.ssh/config` alias), port, user,
+  identity file, jump host (`-J`), extra ssh arguments.
+- Forward rules: `-L` local, `-R` remote, `-D` SOCKS, each with an enable box
+  and a note. The quick-add row accepts `3306`, `3306:db:3306` or
+  `127.0.0.1:3306:db:3306`; an empty target means `localhost` and the same port.
+- **Import ssh command**: paste the commands you use today (one per line); their
+  forwards and options become profiles, or are added to the selected one.
+- One supervised `ssh -N` process per connected profile, with live state,
+  "listening" status per local port, and a warning when a port is already taken.
+- Auto-reconnect with backoff (2 s … 30 s). Errors that retrying cannot fix
+  (bad credentials, port in use) stop the tunnel instead.
+- Password, key passphrase and unknown-host-key questions come up as dialogs
+  (via `SSH_ASKPASS`), so keys with passphrases and first connections work.
+- Connect at startup, connect/disconnect all, copy the equivalent ssh command,
+  message log, light/dark theme.
+
+## How it works
+
+The app runs your own OpenSSH client (`ssh` on `PATH`), so `~/.ssh/config`,
+`ssh-agent`, `ProxyJump`, `known_hosts` and your keys behave exactly as on the
+command line. Every tunnel also gets
+`-T -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o LogLevel=VERBOSE`.
+
+The ssh processes run in their own session (no controlling terminal) and are
+killed when the app exits (Linux: `PR_SET_PDEATHSIG`). When ssh needs an
+answer it starts the app binary again as its askpass helper, which asks the
+running app over a private Unix socket in `$XDG_RUNTIME_DIR`.
+
+Profiles are stored in `~/.config/app.ssh-forwarder.client/profiles.json`.
+
+## Build and run
+
+Requirements (Debian/Ubuntu): Rust, `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
+`librsvg2-dev`, `libssl-dev`, `build-essential`, and OpenSSH ≥ 8.4.
+
+```sh
+cargo run                                 # debug build
+cargo build --release --features custom-protocol
+cargo test                                # command-line parser/builder tests
+```
+
+`.cargo/config.toml` (not committed) can move the target dir off a full
+partition, e.g. `target-dir = "/var/tmp/ssh-forwarder-target"`.
+
+Debug builds accept `SSH_FORWARDER_SELFTEST=<file.js>`, which runs a UI test
+script inside the real window; it reports through the `selftest_report` command.
+
+## Layout
+
+```
+src/main.rs       Tauri commands, profile storage, window/close handling
+src/tunnel.rs     ssh process supervisor (states, reconnect, log)
+src/sshcmd.rs     profile -> ssh arguments, ssh command line -> profile
+src/askpass.rs    SSH_ASKPASS helper and its Unix-socket server
+src/sshconfig.rs  Host aliases from ~/.ssh/config (with Include)
+ui/               index.html, style.css, app.js
+```

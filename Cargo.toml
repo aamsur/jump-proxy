@@ -1,0 +1,38 @@
+[package]
+name = "ssh-forwarder"
+description = "Desktop manager for SSH port forwarding tunnels"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.85"
+
+[[bin]]
+name = "ssh-forwarder"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+# Native file chooser (identity file).
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+tokio = { version = "1.47", features = ["process", "io-util", "net", "sync", "time", "macros", "rt-multi-thread", "fs"] }
+# Splitting/quoting ssh command lines (import + preview).
+shell-words = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[features]
+# Production build: serve the embedded UI through Tauri's custom protocol.
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

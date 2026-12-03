@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SSH Forwarder</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <nav id="menubar">
+    <div class="menu" data-menu="file">File</div>
+    <div class="menu" data-menu="tunnel">Tunnel</div>
+    <div class="menu" data-menu="view">View</div>
+    <div class="menu" data-menu="help">Help</div>
+  </nav>
+
+  <div id="toolbar">
+    <button class="tb" data-cmd="new-profile" title="New profile (Ctrl+N)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></svg></button>
+    <button class="tb" data-cmd="import-command" title="Import from an ssh command line (Ctrl+I)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7 10l3 2-3 2M12 15h5"/></svg></button>
+    <button class="tb" data-cmd="edit-profile" title="Edit the selected profile (Ctrl+E)"><svg viewBox="0 0 24 24"><path d="M5 19h4L19 9l-4-4L5 15z"/><path d="M13 7l4 4"/></svg></button>
+    <button class="tb" data-cmd="delete-profile" title="Delete the selected profile"><svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12"/></svg></button>
+    <span class="sep"></span>
+    <button class="tb" data-cmd="connect" title="Connect the selected profile (Ctrl+Enter)"><svg viewBox="0 0 24 24" class="ok"><path d="M8 5.5v13l10-6.5z"/></svg></button>
+    <button class="tb" data-cmd="disconnect" title="Disconnect the selected profile (Ctrl+D)"><svg viewBox="0 0 24 24" class="danger"><rect x="6.5" y="6.5" width="11" height="11" rx="1"/></svg></button>
+    <button class="tb" data-cmd="restart" title="Restart the selected tunnel (Ctrl+R)"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
+    <span class="sep"></span>
+    <button class="tb" data-cmd="connect-all" title="Connect all profiles"><svg viewBox="0 0 24 24" class="ok"><path d="M4 5.5v13l8-6.5zM12 5.5v13l8-6.5z"/></svg></button>
+    <button class="tb" data-cmd="disconnect-all" title="Disconnect all tunnels"><svg viewBox="0 0 24 24" class="danger"><circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/></svg></button>
+    <span class="sep"></span>
+    <button class="tb toggle on" data-cmd="toggle-log" title="Toggle message log"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M6 8h12M6 11h12M6 14h8"/></svg></button>
+  </div>
+
+  <div id="main">
+    <section id="profiles">
+      <div class="pathbar">
+        <svg viewBox="0 0 24 24" class="search-ico"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
+        <input id="filter" class="path" placeholder="Filter profiles" spellcheck="false" aria-label="Filter profiles">
+      </div>
+      <div id="profile-list" class="block" tabindex="0"></div>
+      <div class="statusline" id="profiles-status"></div>
+    </section>
+    <div class="splitter v" data-var="--left-w"></div>
+    <section id="detail"></section>
+  </div>
+
+  <div class="splitter h" data-var="--log-h" data-target="log" data-invert="1"></div>
+  <div id="log" class="block"></div>
+
+  <footer id="statusbar">
+    <span id="tunnel-summary">No tunnels running</span>
+    <span class="grow"></span>
+    <span id="ssh-version"></span>
+  </footer>
+</div>
+
+<div id="popup-root"></div>
+<script src="app.js"></script>
+</body>
+</html>
