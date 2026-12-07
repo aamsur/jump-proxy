@@ -9,8 +9,18 @@ ssh -N -L 3306:db.internal:3306 -L 6379:127.0.0.1:6379 -L 8080:10.0.0.7:80 -D 10
 you keep **profiles**: one SSH server with a list of forward rules that you can
 enable, disable, add and connect with a click.
 
-Built with Tauri 2 (Rust) and a vanilla HTML/CSS/JS UI in the style of
-FileDermaga (gojjira).
+Built with Tauri 2 (Rust) and JavaScript.
+
+## Screenshots
+
+Profiles on the left, the selected profile's forward rules on the right, with
+the equivalent ssh command above them:
+
+![Main window](docs/screenshots/main.png)
+
+Editing a profile:
+
+![Edit profile dialog](docs/screenshots/edit-profile.png)
 
 ## Features
 
@@ -103,5 +113,6 @@ src/sshconfig.rs  Host aliases from ~/.ssh/config (with Include)
 src/tray.rs       Tray icon and menu
 packaging/        .desktop entry, cargo-about license notice config
 .github/          release workflow (.deb)
+docs/screenshots/ README screenshots
 ui/               index.html, style.css, app.js
 ```
