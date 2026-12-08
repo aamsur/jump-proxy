@@ -1,15 +1,14 @@
 # JumpProxy
 
-Desktop App for SSH port forwarding. Instead of long command lines like
+Desktop app for SSH port forwarding. Instead of long command lines like
 
 ```sh
 ssh -N -L 3306:db.internal:3306 -L 6379:127.0.0.1:6379 -L 8080:10.0.0.7:80 -D 1080 -J bastion deploy@app1
 ```
+it's too long, you will remember then forget it.
 
-you keep **profiles**: one SSH server with a list of forward rules that you can
+With jump proxy, you keep **profiles**: one SSH server with a list of forward rules that you can
 enable, disable, add and connect with a click.
-
-Built with Tauri 2 (Rust) and JavaScript.
 
 ## Screenshots
 
