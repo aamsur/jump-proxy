@@ -1,6 +1,6 @@
 # JumpProxy
 
-Desktop GUI for SSH port forwarding. Instead of long command lines like
+Desktop App for SSH port forwarding. Instead of long command lines like
 
 ```sh
 ssh -N -L 3306:db.internal:3306 -L 6379:127.0.0.1:6379 -L 8080:10.0.0.7:80 -D 1080 -J bastion deploy@app1
