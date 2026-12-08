@@ -1,11 +1,29 @@
 # JumpProxy
 
-Desktop app for SSH port forwarding. Instead of long command lines like
+A desktop app for SSH port forwarding. Set up your tunnels once, save them, and let the app remember the flags.
+
+## Your problem
 
 ```sh
 ssh -N -L 3306:db.internal:3306 -L 6379:127.0.0.1:6379 -L 8080:10.0.0.7:80 -D 1080 -J bastion deploy@app1
 ```
-it's too long, you will remember then forget it.
+
+You learn it. You use it. You forget it. Next week you're digging through shell history, wondering which port went where.
+
+## The solution
+
+Turn that one long line into a setup you can read at a glance:
+
+| What you want    | Local port | Goes to                   |
+| ---------------- | ---------- | ------------------------- |
+| MySQL            | 3306       | `db.internal:3306`        |
+| Redis            | 6379       | `127.0.0.1:6379` on `app1` |
+| Internal web app | 8080       | `10.0.0.7:80`             |
+| SOCKS proxy      | 1080       | Anywhere `app1` can reach |
+
+**Server:** `deploy@app1`, via `bastion` or any VMs
+
+Name it, save it, and connect when you need it.
 
 With jump proxy, you keep **profiles**: one SSH server with a list of forward rules that you can
 enable, disable, add and connect with a click.
