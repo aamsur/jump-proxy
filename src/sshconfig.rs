@@ -13,8 +13,24 @@ pub struct HostAlias {
     pub port: String,
 }
 
+/// The folder OpenSSH calls `~`: `HOME`, or `USERPROFILE` on Windows.
 fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from)
+    std::env::var_os("HOME")
+        .or_else(|| if cfg!(windows) { std::env::var_os("USERPROFILE") } else { None })
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+}
+
+/// The reverse of [`expand_home`]: `~/rest` (always with `/`, which ssh also
+/// accepts on Windows) for paths inside the home folder.
+pub fn tilde_path(path: &Path) -> String {
+    match home().and_then(|h| path.strip_prefix(h).ok().map(Path::to_path_buf)) {
+        Some(rest) if !rest.as_os_str().is_empty() => {
+            let parts: Vec<_> = rest.iter().map(|c| c.to_string_lossy().into_owned()).collect();
+            format!("~/{}", parts.join("/"))
+        }
+        _ => path.to_string_lossy().into_owned(),
+    }
 }
 
 /// Expand a leading `~/` like ssh does.

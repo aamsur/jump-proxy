@@ -118,12 +118,8 @@ async fn pick_identity_file(app: AppHandle) -> Option<String> {
         .pick_file(move |f| {
             let _ = tx.send(f);
         });
-    let path = rx.await.ok().flatten()?.to_string();
-    let home = std::env::var("HOME").unwrap_or_default();
-    Some(match path.strip_prefix(&format!("{home}/")) {
-        Some(rest) if !home.is_empty() => format!("~/{rest}"),
-        _ => path,
-    })
+    let path = rx.await.ok().flatten()?.into_path().ok()?;
+    Some(sshconfig::tilde_path(&path))
 }
 
 /// Whether something already listens on a local address/port.
@@ -161,15 +157,10 @@ fn tunnel_states(tunnels: State<'_, Tunnels>) -> Vec<Status> {
     tunnels.snapshot()
 }
 
-#[cfg(unix)]
 #[tauri::command]
 fn askpass_answer(prompts: State<'_, askpass::Prompts>, id: u64, answer: Option<String>) {
     prompts.answer(id, answer);
 }
-
-#[cfg(not(unix))]
-#[tauri::command]
-fn askpass_answer(_id: u64, _answer: Option<String>) {}
 
 // ---------------------------------------------------------------------------
 // App
@@ -194,7 +185,7 @@ struct AppInfo {
 
 #[tauri::command]
 async fn app_info(app: AppHandle) -> CmdResult<AppInfo> {
-    let ssh_version = match tokio::process::Command::new("ssh").arg("-V").output().await {
+    let ssh_version = match tunnel::ssh_command().arg("-V").output().await {
         // `ssh -V` prints to stderr.
         Ok(o) => String::from_utf8_lossy(&o.stderr).trim().to_string(),
         Err(e) => format!("ssh not found: {e}"),
@@ -231,7 +222,6 @@ async fn quit(app: AppHandle) {
 
 fn main() {
     // Started by ssh as its askpass helper: answer the prompt and exit.
-    #[cfg(unix)]
     if let Ok(sock) = std::env::var(askpass::SOCK_ENV) {
         std::process::exit(askpass::client_main(&sock));
     }
@@ -245,16 +235,13 @@ fn main() {
             if let Err(e) = tray::create(app.handle()) {
                 eprintln!("jump-proxy: no tray icon: {e}");
             }
-            #[cfg(unix)]
-            {
-                app.manage(askpass::Prompts::default());
-                let handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(e) = askpass::serve(handle.clone()).await {
-                        tunnel::log(&handle, "error", "", format!("Password prompts unavailable: {e}"));
-                    }
-                });
-            }
+            app.manage(askpass::Prompts::default());
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = askpass::serve(handle.clone()).await {
+                    tunnel::log(&handle, "error", "", format!("Password prompts unavailable: {e}"));
+                }
+            });
             // Development aid: JUMP_PROXY_SELFTEST=<file.js> runs a UI test
             // script inside the real webview (debug builds only).
             #[cfg(debug_assertions)]
@@ -309,7 +296,6 @@ fn main() {
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
             handle.state::<Tunnels>().stop_all();
-            #[cfg(unix)]
             askpass::cleanup(handle);
         }
     });

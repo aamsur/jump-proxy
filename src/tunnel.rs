@@ -176,34 +176,40 @@ fn interesting(line: &str) -> bool {
     !line.starts_with("debug") && !line.trim().is_empty() && !ipv6_noise
 }
 
-fn spawn_ssh(app: &AppHandle, profile: &Profile, args: &[String]) -> Result<tokio::process::Child> {
+/// `ssh` from PATH. On Windows it gets no console window: the app is a GUI
+/// program, so Windows would otherwise open one for every ssh it starts.
+pub fn ssh_command() -> Command {
+    #[allow(unused_mut)]
     let mut cmd = Command::new("ssh");
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+fn spawn_ssh(app: &AppHandle, profile: &Profile, args: &[String]) -> Result<tokio::process::Child> {
+    let mut cmd = ssh_command();
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    for (k, v) in crate::askpass::ssh_env(app) {
+        cmd.env(k, v);
+    }
+    cmd.env(crate::askpass::PROFILE_ENV, &profile.id);
     #[cfg(unix)]
-    {
-        for (k, v) in crate::askpass::ssh_env(app) {
-            cmd.env(k, v);
-        }
-        cmd.env(crate::askpass::PROFILE_ENV, &profile.id);
+    unsafe {
         // New session without a controlling terminal, so ssh never prompts on
         // the terminal the app was started from; die together with the app.
-        unsafe {
-            cmd.pre_exec(|| {
-                libc::setsid();
-                #[cfg(target_os = "linux")]
-                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
-                Ok(())
-            });
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (app, profile);
-        cmd.args(["-o", "BatchMode=yes"]);
+        cmd.pre_exec(|| {
+            libc::setsid();
+            #[cfg(target_os = "linux")]
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+            Ok(())
+        });
     }
     cmd.spawn().context("cannot start ssh (is OpenSSH installed and on PATH?)")
 }

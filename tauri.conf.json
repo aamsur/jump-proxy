@@ -24,8 +24,24 @@
   },
   "bundle": {
     "active": false,
+    "category": "Utility",
+    "shortDescription": "Desktop manager for SSH port forwarding tunnels",
+    "longDescription": "JumpProxy is a desktop manager for SSH port forwarding. Each profile is one SSH server with any number of local (-L), remote (-R) and SOCKS (-D) forwards that can be connected with a click. It runs the system OpenSSH client, so ~/.ssh/config, ssh-agent, ProxyJump and known_hosts work as usual.",
+    "copyright": "2026, The JumpProxy Authors",
+    "license": "MIT OR Apache-2.0",
     "icon": [
-      "icons/icon.png"
-    ]
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "rpm": {
+        "depends": [
+          "openssh-clients"
+        ]
+      }
+    }
   }
 }

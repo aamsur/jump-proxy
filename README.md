@@ -26,7 +26,7 @@ Turn that one long line into a setup you can read at a glance:
 Name it, save it, and connect when you need it.
 
 With jump proxy, you keep **profiles**: one SSH server with a list of forward rules that you can
-enable, disable, add and connect with a click.
+enable, disable, add and connect with a click. Runs on Linux, Windows and macOS.
 
 ## Screenshots
 
@@ -38,6 +38,32 @@ the equivalent ssh command above them:
 Editing a profile:
 
 ![Edit profile dialog](docs/screenshots/edit-profile.png)
+
+## Install
+
+Download the package for your system from the
+[Releases](https://github.com/aamsur/jump-proxy/releases) page:
+
+| System | File |
+| --- | --- |
+| Windows 10/11 (x64) | `jump-proxy_<version>_windows-x64-setup.exe` |
+| Windows, offline PC | `jump-proxy_<version>_windows-x64-setup-full.exe` (includes the WebView2 runtime) |
+| macOS (Intel and Apple Silicon) | `jump-proxy_<version>_macos-universal.dmg` |
+| Debian, Ubuntu 22.04+ | `jump-proxy_<version>_amd64.deb` (`sudo apt install ./jump-proxy_*.deb`) |
+| Fedora, RHEL, openSUSE | `jump-proxy-<version>-1.x86_64.rpm` |
+| Other Linux | `jump-proxy_<version>_amd64.AppImage` |
+
+The app needs the OpenSSH client (`ssh`) on `PATH`. Linux and macOS have it.
+On Windows it is the optional feature "OpenSSH Client" (Settings > System >
+Optional features), installed by default on current Windows versions.
+
+The Windows and macOS packages are not signed with a paid certificate:
+
+- **Windows**: if SmartScreen stops the installer, choose *More info* > *Run
+  anyway*.
+- **macOS**: the first time, open the app, then allow it under System Settings
+  > Privacy & Security > *Open Anyway*. Or run
+  `xattr -dr com.apple.quarantine /Applications/JumpProxy.app`.
 
 ## Features
 
@@ -68,21 +94,39 @@ The app runs your own OpenSSH client (`ssh` on `PATH`), so `~/.ssh/config`,
 command line. Every tunnel also gets
 `-T -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o LogLevel=VERBOSE`.
 
-The ssh processes run in their own session (no controlling terminal) and are
-killed when the app exits (Linux: `PR_SET_PDEATHSIG`). When ssh needs an
-answer it starts the app binary again as its askpass helper, which asks the
-running app over a private Unix socket in `$XDG_RUNTIME_DIR`.
+The ssh processes run without a terminal or console window and are stopped
+when the app exits; on Linux also when it crashes (`PR_SET_PDEATHSIG`).
 
-Profiles are stored in `~/.config/app.jump-proxy.client/profiles.json`.
+When ssh needs an answer it starts the app binary again as its askpass helper,
+which asks the running app over a private channel:
+
+- Linux and macOS: a Unix socket (mode 600) in `$XDG_RUNTIME_DIR` or the temp
+  folder.
+- Windows: a TCP port on 127.0.0.1.
+
+Each request must carry a random token that only the app's own ssh processes
+receive.
+
+Profiles are stored in `profiles.json` in the app's config folder:
+
+- Linux: `~/.config/app.jump-proxy.client/`
+- macOS: `~/Library/Application Support/app.jump-proxy.client/`
+- Windows: `%APPDATA%\app.jump-proxy.client\`
+
 On first start, profiles saved under the app's earlier name
-(`~/.config/app.ssh-forwarder.client/`) are copied over; the old file is kept.
+(`app.ssh-forwarder.client`) are copied over; the old file is kept.
 
 ## Build and run
 
-Requirements (Debian/Ubuntu): Rust, `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
-`librsvg2-dev`, `libssl-dev`, `build-essential`, and OpenSSH ≥ 8.4. The tray
-icon loads `libayatana-appindicator3` (or `libappindicator3`) at runtime; on
-GNOME it needs the AppIndicator extension (enabled by default on Ubuntu).
+Requirements:
+
+- **Debian/Ubuntu**: Rust, `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
+  `librsvg2-dev`, `libssl-dev`, `build-essential`, and OpenSSH ≥ 8.4. The tray
+  icon loads `libayatana-appindicator3` (or `libappindicator3`) at runtime; on
+  GNOME it needs the AppIndicator extension (enabled by default on Ubuntu).
+- **Windows**: Rust with the MSVC toolchain (Visual Studio Build Tools) and the
+  WebView2 runtime (part of Windows 11).
+- **macOS**: Rust and the Xcode command line tools.
 
 ```sh
 cargo run                                 # debug build
@@ -96,18 +140,35 @@ partition, e.g. `target-dir = "/var/tmp/jump-proxy-target"`.
 Debug builds accept `JUMP_PROXY_SELFTEST=<file.js>`, which runs a UI test
 script inside the real window; it reports through the `selftest_report` command.
 
-## Release (.deb)
+## Release
 
-`.github/workflows/release.yml` builds a Debian package on Ubuntu 22.04 (so it
-installs on 22.04 and newer):
+`.github/workflows/release.yml` builds the installers on GitHub Actions, one
+job per system:
 
-- **Publishing a GitHub Release** (tag `v1.2.3`) builds the `.deb` with version
-  `1.2.3`, embeds that version in Help > About, and attaches the package to the
+- **Windows** (`windows-latest`): the NSIS `setup.exe`, plus `setup-full.exe`
+  with the WebView2 runtime inside.
+- **macOS** (`macos-latest`): one universal `.dmg` for Intel and Apple Silicon,
+  ad-hoc signed.
+- **Linux** (`ubuntu-22.04`, so the packages run on 22.04 and newer):
+  `.rpm` and `.AppImage` from the Tauri bundler, and the `.deb` from
+  `cargo deb` with the third-party license notices.
+
+It runs when:
+
+- **A GitHub Release is published** (tag `v1.2.3`): everything is built with
+  version `1.2.3`, which also shows in Help > About, and attached to the
   release.
-- **Run workflow** (manual) builds it with the `Cargo.toml` version and keeps it
-  as a workflow artifact only.
+- **Run workflow** (manual): built with the `Cargo.toml` version and kept as
+  workflow artifacts only.
 
-The same steps locally (needs `cargo install cargo-deb cargo-about`):
+The installers locally, on each system (needs `cargo install tauri-cli`):
+
+```sh
+cargo tauri build --features custom-protocol --bundles nsis --config '{"bundle":{"active":true}}'   # Windows
+cargo tauri build --features custom-protocol --bundles dmg --config '{"bundle":{"active":true}}'    # macOS
+```
+
+The `.deb` locally (needs `cargo install cargo-deb cargo-about`):
 
 ```sh
 cargo build --release --locked --features custom-protocol
@@ -125,11 +186,12 @@ With the local `.cargo/config.toml`, `target/` is the configured target dir
 src/main.rs       Tauri commands, profile storage, window/close handling
 src/tunnel.rs     ssh process supervisor (states, reconnect, log)
 src/sshcmd.rs     profile -> ssh arguments, ssh command line -> profile
-src/askpass.rs    SSH_ASKPASS helper and its Unix-socket server
+src/askpass.rs    SSH_ASKPASS helper and its local socket server
 src/sshconfig.rs  Host aliases from ~/.ssh/config (with Include)
 src/tray.rs       Tray icon and menu
+icons/            app icon (PNG, .ico for Windows, .icns for macOS)
 packaging/        .desktop entry, cargo-about license notice config
-.github/          release workflow (.deb)
+.github/          release workflow (Windows, macOS and Linux installers)
 docs/screenshots/ README screenshots
 ui/               index.html, style.css, app.js
 ```
