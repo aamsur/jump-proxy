@@ -71,13 +71,20 @@ jobs:
       - name: Test
         run: cargo test --locked
 
+      # The one version for everything: Help > About (JUMP_PROXY_VERSION, compiled in), the
+      # installers' metadata (tauri --config) and the file names.
       - name: Version
         run: |
-          # Release: the tag (v1.2.0 -> 1.2.0). Manual run: the Cargo.toml version.
-          if [ "${{ github.event_name }}" = "release" ]; then
+          # A release, or a manual run started on a tag: the tag (v1.2.0 -> 1.2.0).
+          # A manual run on a branch: the Cargo.toml version.
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             VERSION="${GITHUB_REF_NAME#v}"
           else
             VERSION="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="jump-proxy") | .version')"
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$VERSION' is not a version like 1.2.3; name the tag v1.2.3"
+            exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "Version $VERSION"

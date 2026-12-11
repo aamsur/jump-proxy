@@ -1430,6 +1430,113 @@ async function quit() {
   await invoke("quit");
 }
 
+/** File > Settings: which ssh program the tunnels run. */
+async function showSettings() {
+  let report;
+  try {
+    report = await invoke("settings_get");
+  } catch (e) {
+    log("error", errText(e));
+    return;
+  }
+  const draft = structuredClone(report.settings);
+  const windows = report.candidates.some((c) => c.choice === "git");
+  const custom = el("input", {
+    name: "sshPath",
+    spellcheck: "false",
+    value: draft.sshPath,
+    placeholder: windows ? "C:\\path\\to\\ssh.exe" : "/usr/local/bin/ssh",
+  });
+  const browse = el("button", { type: "button" }, "Browse…");
+  const detail = (c) => {
+    if (c.choice === "auto") return windows ? "Git for Windows first; Windows OpenSSH when the Windows ssh-agent is running" : "ssh on PATH";
+    if (c.choice === "custom") return "";
+    return c.path || "not found";
+  };
+  const choices = el(
+    "div",
+    { class: "choices" },
+    report.candidates.map((c) =>
+      el(
+        "label",
+        { class: "check" },
+        el("input", { type: "radio", name: "sshProgram", value: c.choice, checked: c.choice === draft.sshProgram }),
+        c.label,
+        detail(c) && el("span", { class: "path" }, detail(c)),
+      ),
+    ),
+  );
+  const inUse = el("code", { class: "preview" });
+  const why = el("div", { class: "hint" });
+  const msg = el("div", { class: "hint", style: "color: var(--log-error)" });
+  const form = el(
+    "form",
+    { class: "settings", autocomplete: "off", onsubmit: (e) => e.preventDefault() },
+    el("h3", {}, "SSH program"),
+    el("label", {}, "Use:"),
+    choices,
+    el("label", {}, "Custom program:"),
+    el("div", { class: "row" }, custom, browse),
+    el("h3", {}, "In use"),
+    el("div", { class: "wide" }, inUse),
+    why,
+    msg,
+  );
+
+  const read = () => {
+    draft.sshProgram = form.querySelector("input[name=sshProgram]:checked")?.value || "auto";
+    draft.sshPath = custom.value.trim();
+    custom.disabled = browse.disabled = draft.sshProgram !== "custom";
+  };
+  let seq = 0;
+  const update = async () => {
+    read();
+    msg.textContent = "";
+    const mine = ++seq;
+    const r = await invoke("settings_check", { settings: draft }).catch((e) => ({ resolved: { path: "", reason: "", error: errText(e) }, version: "" }));
+    if (mine !== seq) return;
+    report = r;
+    const { path, reason, error } = r.resolved;
+    inUse.textContent = error || [path, r.version || "(ssh -V gave no answer)"].join("\n");
+    inUse.classList.toggle("error", !!error);
+    why.textContent = error ? "" : reason;
+  };
+  browse.addEventListener("click", async () => {
+    const f = await invoke("pick_program").catch((e) => (log("error", errText(e)), null));
+    if (f) {
+      custom.value = f;
+      update();
+    }
+  });
+  const debounced = debounce(update, 150);
+  form.addEventListener("input", debounced);
+  form.addEventListener("change", debounced);
+  await update();
+
+  const ok = () => {
+    read();
+    if (draft.sshProgram === "custom" && !draft.sshPath) {
+      msg.textContent = "Choose the ssh program, or select another option.";
+      custom.focus();
+      return KEEP;
+    }
+    return draft;
+  };
+  const res = await dialog("Settings", form, [
+    { label: "Cancel", value: null },
+    { label: "Save", primary: true, value: ok },
+  ]);
+  if (!res) return;
+  try {
+    const saved = await invoke("settings_save", { settings: res });
+    const { path, error } = saved.resolved;
+    const running = S.profiles.some((p) => isRunning(p.id));
+    log(error ? "error" : "status", error || `ssh program: ${path}${running ? " (used by tunnels started from now on)" : ""}`);
+  } catch (e) {
+    log("error", `Cannot save settings: ${errText(e)}`);
+  }
+}
+
 async function showAbout() {
   const info = await invoke("app_info").catch(() => ({ version: "?", sshVersion: "", configPath: "" }));
   return dialog(
@@ -1437,7 +1544,7 @@ async function showAbout() {
     [
       el("p", { class: "about-version" }, `JumpProxy ${info.version}`),
       el("p", {}, "Manage SSH port forwards (-L, -R, -D) per server, and run them with your own OpenSSH client, ~/.ssh/config, keys and ssh-agent."),
-      el("p", {}, `OpenSSH: ${info.sshVersion || "not found"}`),
+      el("p", {}, `OpenSSH: ${info.sshVersion || "not found"}${info.sshPath ? `\n${info.sshPath}` : ""}`),
       el("p", {}, `Profiles are stored in:\n${info.configPath}`),
     ],
     [{ label: "OK", value: true, primary: true }],
@@ -1462,6 +1569,7 @@ const COMMANDS = {
   },
   "clear-log": () => $("#log").replaceChildren(),
   about: showAbout,
+  settings: showSettings,
   quit,
 };
 
@@ -1469,6 +1577,8 @@ const MENUS = {
   file: () => [
     { label: "New profile…", key: "Ctrl+N", action: COMMANDS["new-profile"] },
     { label: "Import ssh command…", key: "Ctrl+I", action: COMMANDS["import-command"] },
+    "-",
+    { label: "Settings…", key: "Ctrl+,", action: COMMANDS.settings },
     "-",
     { label: "Quit", key: "Ctrl+Q", action: quit },
   ],
@@ -1602,6 +1712,7 @@ function bindChrome() {
     else if (e.ctrlKey && k === "d") cmd("disconnect");
     else if (e.ctrlKey && k === "r") cmd("restart");
     else if (e.ctrlKey && k === "q") cmd("quit");
+    else if (e.ctrlKey && k === ",") cmd("settings");
     else if (e.ctrlKey && k === "f") {
       e.preventDefault();
       $("#filter").focus();
@@ -1684,6 +1795,6 @@ async function init() {
   $("#profile-list").focus();
 }
 
-window.jumpproxy = { S, invoke, connect, disconnect, editProfile, editForward, importCommand, select, newProfile, changed };
+window.jumpproxy = { S, invoke, showSettings, connect, disconnect, editProfile, editForward, importCommand, select, newProfile, changed };
 
 init().catch((e) => log("error", `Startup failed: ${errText(e)}`));

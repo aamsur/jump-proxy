@@ -1783,6 +1783,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -4,6 +4,7 @@
 mod askpass;
 mod model;
 mod sshcmd;
+mod sshbin;
 mod sshconfig;
 mod tray;
 mod tunnel;
@@ -134,6 +135,79 @@ fn port_in_use(address: String, port: u16) -> bool {
 }
 
 // ---------------------------------------------------------------------------
+// Settings (which ssh program)
+// ---------------------------------------------------------------------------
+
+fn settings_path(app: &AppHandle) -> CmdResult<PathBuf> {
+    Ok(app.path().app_config_dir().map_err(err)?.join("settings.json"))
+}
+
+fn read_settings(app: &AppHandle) -> sshbin::Settings {
+    settings_path(app)
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+/// Settings plus what they mean on this computer, for the Settings dialog.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SshReport {
+    settings: sshbin::Settings,
+    resolved: sshbin::Resolved,
+    /// `ssh -V` of the resolved program.
+    version: String,
+    candidates: Vec<sshbin::Candidate>,
+}
+
+async fn ssh_report(settings: sshbin::Settings) -> SshReport {
+    let resolved = sshbin::resolve(&settings);
+    let version = if resolved.path.is_empty() { String::new() } else { sshbin::version(std::path::Path::new(&resolved.path)).await };
+    SshReport { settings, resolved, version, candidates: sshbin::candidates() }
+}
+
+#[tauri::command]
+async fn settings_get(app: AppHandle) -> SshReport {
+    ssh_report(read_settings(&app)).await
+}
+
+/// What `settings` would select, without saving them.
+#[tauri::command]
+async fn settings_check(settings: sshbin::Settings) -> SshReport {
+    ssh_report(settings).await
+}
+
+/// Save and apply; tunnels started from now on use the new program.
+#[tauri::command]
+async fn settings_save(app: AppHandle, settings: sshbin::Settings) -> CmdResult<SshReport> {
+    let path = settings_path(&app)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(err)?;
+    }
+    std::fs::write(&path, serde_json::to_string_pretty(&settings).map_err(err)?).map_err(err)?;
+    let report = ssh_report(settings).await;
+    app.state::<sshbin::SshProgram>().set(report.resolved.clone());
+    Ok(report)
+}
+
+/// Native file chooser for a custom ssh program.
+#[tauri::command]
+async fn pick_program(app: AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dlg = app.dialog().file().set_title("Choose the ssh program");
+    if cfg!(windows) {
+        dlg = dlg.add_filter("Programs", &["exe"]);
+    }
+    dlg.pick_file(move |f| {
+        let _ = tx.send(f);
+    });
+    let path = rx.await.ok().flatten()?.into_path().ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
+// ---------------------------------------------------------------------------
 // Tunnels
 // ---------------------------------------------------------------------------
 
@@ -180,20 +254,22 @@ struct AppInfo {
     name: String,
     version: String,
     ssh_version: String,
+    ssh_path: String,
     config_path: String,
 }
 
 #[tauri::command]
 async fn app_info(app: AppHandle) -> CmdResult<AppInfo> {
-    let ssh_version = match tunnel::ssh_command().arg("-V").output().await {
-        // `ssh -V` prints to stderr.
-        Ok(o) => String::from_utf8_lossy(&o.stderr).trim().to_string(),
-        Err(e) => format!("ssh not found: {e}"),
+    let ssh = app.state::<sshbin::SshProgram>().get();
+    let ssh_version = match ssh.path.as_str() {
+        "" => ssh.error.clone(),
+        p => sshbin::version(std::path::Path::new(p)).await,
     };
     Ok(AppInfo {
         name: app.package_info().name.clone(),
         version: APP_VERSION.to_string(),
         ssh_version,
+        ssh_path: ssh.path,
         config_path: profiles_path(&app)?.to_string_lossy().into_owned(),
     })
 }
@@ -229,9 +305,15 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Tunnels::default())
+        .manage(sshbin::SshProgram::default())
         .manage(tray::TrayState::default())
         .setup(|app| {
             migrate_legacy_config(app.handle());
+            let ssh = sshbin::resolve(&read_settings(app.handle()));
+            if !ssh.error.is_empty() {
+                eprintln!("jump-proxy: {}", ssh.error);
+            }
+            app.state::<sshbin::SshProgram>().set(ssh);
             if let Err(e) = tray::create(app.handle()) {
                 eprintln!("jump-proxy: no tray icon: {e}");
             }
@@ -285,6 +367,10 @@ fn main() {
             tunnel_stop_all,
             tunnel_states,
             askpass_answer,
+            settings_get,
+            settings_check,
+            settings_save,
+            pick_program,
             app_info,
             selftest_report,
             tray::tray_update,

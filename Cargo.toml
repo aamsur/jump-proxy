@@ -31,6 +31,10 @@ getrandom = "0.3"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# Registry lookup of the Git for Windows folder (already a dependency of tauri).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Registry"] }
+
 [features]
 # Production build: serve the embedded UI through Tauri's custom protocol.
 custom-protocol = ["tauri/custom-protocol"]

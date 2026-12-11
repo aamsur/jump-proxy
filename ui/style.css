@@ -288,6 +288,9 @@ form.settings .row > input { flex: 1; min-width: 0; }
 form.settings .row > input.port { flex: none; width: 76px; }
 form.settings .check { display: flex; align-items: center; gap: 6px; grid-column: 2; }
 form.settings .wide { grid-column: 1 / -1; }
+form.settings .choices { display: flex; flex-direction: column; gap: 5px; }
+form.settings .choices .check { grid-column: auto; align-items: baseline; }
+form.settings .choices .path { color: var(--muted); font-size: 12px; margin-left: 4px; word-break: break-all; }
 form.settings code.preview { display: block; background: var(--code-bg); border: 1px solid var(--border-soft); border-radius: 4px; padding: 6px 8px; white-space: pre-wrap; word-break: break-all; user-select: text; -webkit-user-select: text; }
 form.settings code.preview.error { color: var(--log-error); font-family: inherit; }
 form.settings .explain { grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--border-soft); border-radius: 6px; padding: 8px 10px; color: var(--muted); }

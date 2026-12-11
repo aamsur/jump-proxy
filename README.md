@@ -53,9 +53,12 @@ Download the package for your system from the
 | Fedora, RHEL, openSUSE | `jump-proxy-<version>-1.x86_64.rpm` |
 | Other Linux | `jump-proxy_<version>_amd64.AppImage` |
 
-The app needs the OpenSSH client (`ssh`) on `PATH`. Linux and macOS have it.
-On Windows it is the optional feature "OpenSSH Client" (Settings > System >
-Optional features), installed by default on current Windows versions.
+The app needs an OpenSSH client. Linux and macOS have one. On Windows either
+of these works, and the app finds them without changes to `PATH`:
+
+- the ssh of [Git for Windows](https://git-scm.com/download/win), or
+- the optional feature "OpenSSH Client" (Settings > System > Optional
+  features), installed by default on current Windows versions.
 
 The Windows and macOS packages are not signed with a paid certificate:
 
@@ -84,15 +87,36 @@ The Windows and macOS packages are not signed with a paid certificate:
   tray; the tray menu shows every profile as a checkbox to connect/disconnect,
   plus Show, Disconnect all and Quit. Without a tray (no AppIndicator support)
   closing asks before quitting instead.
+- **Settings > SSH program**: which ssh to run (see below), with the path and
+  version in use.
 - Connect at startup, connect/disconnect all, copy the equivalent ssh command,
   message log, light/dark theme.
 
 ## How it works
 
-The app runs your own OpenSSH client (`ssh` on `PATH`), so `~/.ssh/config`,
-`ssh-agent`, `ProxyJump`, `known_hosts` and your keys behave exactly as on the
-command line. Every tunnel also gets
+The app runs your own OpenSSH client, so `~/.ssh/config`, `ssh-agent`,
+`ProxyJump`, `known_hosts` and your keys behave exactly as on the command line.
+Every tunnel also gets
 `-T -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o LogLevel=VERBOSE`.
+
+Which ssh (File > Settings, `Ctrl+,`):
+
+- **Automatic** (default):
+  - Linux and macOS: `ssh` on `PATH`.
+  - Windows:
+    1. Git for Windows' ssh (`<Git>\usr\bin\ssh.exe`), which has the newer
+       OpenSSH. The Git folder is found from the registry, from `git.exe` on
+       `PATH`, or in the default install folders.
+    2. Otherwise Windows OpenSSH (`System32\OpenSSH\ssh.exe`).
+
+    Exception: while the Windows ssh-agent is running (the
+    `openssh-ssh-agent` pipe, also served by 1Password and Bitwarden),
+    Windows OpenSSH is used, because Git's ssh cannot reach that agent.
+- **Git for Windows** or **Windows OpenSSH** (Windows only): always that one.
+- **Custom**: any program, e.g. a Homebrew ssh on macOS.
+
+The choice is stored in `settings.json` next to `profiles.json`, and applies to
+tunnels started after saving.
 
 The ssh processes run without a terminal or console window and are stopped
 when the app exits; on Linux also when it crashes (`PR_SET_PDEATHSIG`).
@@ -187,6 +211,7 @@ src/main.rs       Tauri commands, profile storage, window/close handling
 src/tunnel.rs     ssh process supervisor (states, reconnect, log)
 src/sshcmd.rs     profile -> ssh arguments, ssh command line -> profile
 src/askpass.rs    SSH_ASKPASS helper and its local socket server
+src/sshbin.rs     Which ssh program to run (Settings, Windows detection)
 src/sshconfig.rs  Host aliases from ~/.ssh/config (with Include)
 src/tray.rs       Tray icon and menu
 icons/            app icon (PNG, .ico for Windows, .icns for macOS)

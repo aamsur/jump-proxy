@@ -176,11 +176,11 @@ fn interesting(line: &str) -> bool {
     !line.starts_with("debug") && !line.trim().is_empty() && !ipv6_noise
 }
 
-/// `ssh` from PATH. On Windows it gets no console window: the app is a GUI
-/// program, so Windows would otherwise open one for every ssh it starts.
-pub fn ssh_command() -> Command {
+/// A command for the ssh program. On Windows it gets no console window: the
+/// app is a GUI program, so Windows would otherwise open one for every ssh.
+pub fn ssh_command(program: &std::path::Path) -> Command {
     #[allow(unused_mut)]
-    let mut cmd = Command::new("ssh");
+    let mut cmd = Command::new(program);
     #[cfg(windows)]
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -190,7 +190,8 @@ pub fn ssh_command() -> Command {
 }
 
 fn spawn_ssh(app: &AppHandle, profile: &Profile, args: &[String]) -> Result<tokio::process::Child> {
-    let mut cmd = ssh_command();
+    let program = app.state::<crate::sshbin::SshProgram>().program().map_err(anyhow::Error::msg)?;
+    let mut cmd = ssh_command(&program);
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -211,7 +212,7 @@ fn spawn_ssh(app: &AppHandle, profile: &Profile, args: &[String]) -> Result<toki
             Ok(())
         });
     }
-    cmd.spawn().context("cannot start ssh (is OpenSSH installed and on PATH?)")
+    cmd.spawn().with_context(|| format!("cannot start {}", program.display()))
 }
 
 async fn supervise(app: AppHandle, generation: u64, profile: Profile, args: Vec<String>, mut stop: watch::Receiver<bool>) {
